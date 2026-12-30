@@ -1750,6 +1750,17 @@ class MsnGuardVpnService : VpnService(), NativeCore.CoreCallback, PsiphonTunnel.
                     "UpstreamProxyURL",
                     "socks5://127.0.0.1:${CoreConfig.CHAIN_SOCKS_PORT}",
                 )
+            } else {
+                // vahidng: manual upstream HTTP/SOCKS5 proxy (off = direct).
+                // WARP chain above takes precedence when armed.
+                val manual = CoreConfig.psiphonUpstreamProxyUrl(this@MsnGuardVpnService)
+                if (manual != null) {
+                    put("UpstreamProxyURL", manual)
+                    ConnectionLog.record(
+                        "Psiphon upstream proxy: " +
+                            CoreConfig.psiphonUpstreamSummary(this@MsnGuardVpnService)
+                    )
+                }
             }
             // Note: "DisableNetworkManager" was tried here and is a no-op — the
             // key does not exist in libgojni.so (verified with strings). Psiphon's
@@ -1839,7 +1850,7 @@ class MsnGuardVpnService : VpnService(), NativeCore.CoreCallback, PsiphonTunnel.
         // a preference lapses once the candidate budget is spent and Psiphon then
         // reverts to its full set — including the UDP protocols a SOCKS5 upstream
         // cannot carry.
-        if (chainMode) {
+        if (chainMode || CoreConfig.psiphonUpstreamProxyUrl(this) != null) {
             config.put("LimitTunnelProtocols", JSONArray(PROTOCOLS_CHAINABLE))
 
             // The rung's ORDERING is kept, just narrowed to what can cross the
@@ -2808,7 +2819,7 @@ class MsnGuardVpnService : VpnService(), NativeCore.CoreCallback, PsiphonTunnel.
                 if (!proxyMode) {
                     val address = Tun2SocksManager.selectPrivateAddress()
                     ConnectionLog.record("Chain: creating TUN before either tunnel starts")
-                    val chainMethod = if (currentProtocol == "TOR") MtuConfig.Method.TOR else MtuConfig.Method.PSIPHON
+                    val chainMethod = MtuConfig.Method.PSIPHON
                     val psiphonChainMtu = MtuAutoScan.tunMtu(
                         this,
                         chainMethod,
@@ -2928,7 +2939,7 @@ ConnectionLog.record("MTU: $psiphonChainMtu for ${chainMethod.title} (chain)")
             try {
                 val address = Tun2SocksManager.selectPrivateAddress()
                 ConnectionLog.record("Tor: creating TUN before Tor starts")
-                val scannedTorMtu = MtuAutoScan.tunMtu(this, MtuConfig.Method.TOR, Tun2SocksManager.VPN_INTERFACE_MTU)
+                val scannedTorMtu = MtuAutoScan.tunMtu(this, MtuConfig.Method.PSIPHON, Tun2SocksManager.VPN_INTERFACE_MTU)
                 val torMtu = scannedTorMtu
                 currentTunMtu = torMtu
                 ConnectionLog.record("MTU: $torMtu for Tor")
@@ -3236,7 +3247,7 @@ ConnectionLog.record("MTU: $foxyMtu for FOXY")
             try {
                 val address = Tun2SocksManager.selectPrivateAddress()
                 ConnectionLog.record("SHARD: creating TUN before xray starts")
-                val shardMtu = MtuAutoScan.tunMtu(this, MtuConfig.Method.SHARD, Tun2SocksManager.VPN_INTERFACE_MTU)
+                val shardMtu = MtuAutoScan.tunMtu(this, MtuConfig.Method.PSIPHON, Tun2SocksManager.VPN_INTERFACE_MTU)
                 currentTunMtu = shardMtu
                 ConnectionLog.record("MTU: $shardMtu for SHARD")
                 tun = Builder()

@@ -227,6 +227,7 @@ class MainActivity : Activity() {
      */
     private var connectionModeRow: OrbitSettingsRow? = null
     private var psiphonChainRow: OrbitToggleRow? = null
+    private var psiphonUpstreamRow: OrbitSettingsRow? = null
     private var chainOuterRow: OrbitSettingsRow? = null
     private var torChainOuterRow: OrbitSettingsRow? = null
     private var egressRegionRow: OrbitSettingsRow? = null
@@ -1230,19 +1231,6 @@ class MainActivity : Activity() {
         // well — logs 13-15 show the bypass firing on a Psiphon-over-WARP session,
         // where the gate is the only thing that would have caught a handshake-only
         // tunnel. Restricted to the one transport it was written for.
-        val plainShard = selectedProtocol == Protocol.SHARD &&
-            TunnelStatus.isActive() &&
-            Tun2SocksManager.isRunning &&
-            !TunnelStatus.isNativeTunMode &&
-            !SmartSplit.enabled(this)
-        if (plainShard) {
-            ConnectionLog.record("Verification skipped — plain SHARD diagnostic bypass")
-            showVerifying()
-            showConnected()
-            verifyInFlight = false
-            return
-        }
-
         // Aether has already completed an end-to-end WireGuard data-plane
         // validation before exposing its SOCKS listener. With Hev/Zeptun, this
         // app process is excluded from the Android TUN, so a Java HTTP probe
@@ -3434,6 +3422,13 @@ class MainActivity : Activity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply { topMargin = dp(8) })
+            // vahidng: پروکسی‌لند section (Xray configs/subscriptions, v1.33).
+            body.addView(navRow("پروکسی‌لند", "Xray · کانفیگ و اشتراک") {
+                startActivity(Intent(this@MainActivity, com.vahid.proxyapp.ProxyLandActivity::class.java))
+            }, LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+            ).apply { topMargin = dp(8) })
             // Share over LAN, directly under the port it publishes.
             //
             // Moved out of the PSIPHON section: it is not Psiphon's any more. Every
@@ -3595,95 +3590,11 @@ class MainActivity : Activity() {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply { topMargin = dp(8) })
-        }, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply { topMargin = dp(26) })
-
-        // Tor section, mirroring the Psiphon one: the mode picker is the only
-        // control, and it is meaningful regardless of what else is set.
-        content.addView(expandableSection(Strings.t("TOR"), id = "TOR") { body ->
-            torModeRowRef = navRow(Strings.t("Connection mode"), torMode().label) {
-                chooseTorMode {
-                    torModeRowRef?.setValue(torMode().label)
-                    // The mode decides whether the chain can apply at all, so both the
-                    // switch below and the home card have to be repainted after a pick —
-                    // otherwise arming stays lit under a freshly pinned obfs4.
-                    refreshPsiphonRows()
-        refreshShardRows()
-                refreshShardRows()
-                    renderChainCard()
-                }
+            // vahidng: manual upstream HTTP/SOCKS5 proxy for Psiphon only.
+            psiphonUpstreamRow = navRow("پروکسی دستی سایفون", CoreConfig.psiphonUpstreamSummary(this@MainActivity)) {
+                editPsiphonUpstreamProxy()
             }
-            body.addView(torModeRowRef, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(10) })
-            // The user's own bridges, directly under the mode row that consumes them.
-            //
-            // Placed here rather than behind an "advanced" screen because a user who
-            // has a bridge got it from somewhere and is looking for exactly this box;
-            // burying it is what makes people conclude the app cannot use their bridge.
-            //
-            // Gated on the TOR transport exactly like every other row in this section.
-            // It was briefly left live everywhere, on the theory that pasting a bridge
-            // before switching Tor on is the normal order of operations — but that made
-            // it the one row on a MASQUE page that looked fully interactive while
-            // configuring a transport the next connect would not use, which is the same
-            // lie the greyed rows exist to prevent. Nothing is lost: the mode row above
-            // is gated the same way, so a user who cannot reach this box cannot reach
-            // the mode that consumes it either.
-            torBridgeRowRef = navRow(Strings.t("Manual bridge"), TorManualBridges.summary(this)) {
-                editTorBridges()
-            }
-            body.addView(torBridgeRowRef, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(8) })
-            // Tor's own chain switch, separate from Psiphon's. Placed directly under the
-            // mode row because the mode is what decides whether it can apply: Direct and
-            // Meek can be chained, obfs4 and Snowflake cannot, and Manual depends on
-            // what the pasted lines use.
-            torChainRowRef = OrbitToggleRow(
-                this,
-                palette,
-                Strings.t("Tor over WARP"),
-                Strings.t("Direct, Meek and your own bridges, inside a WARP transport"),
-                // The STORED arm, not a masked effective value: the service's
-                // chain decision is exactly this key, so the switch must SHOW
-                // it. A user who reads "off" below while the pref is actually
-                // on (chains running) would never be able to reason about the
-                // two states — show the stored one and grey availability
-                // instead, which names the real reason.
-                chainArmed(Protocol.TOR),
-            ) { armed ->
-                setChainArmed(armed, Protocol.TOR)
-                renderChainCard()
-                refreshPsiphonRows()
-        refreshShardRows()
-                refreshShardRows()
-            }
-            body.addView(torChainRowRef, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(8) })
-            // Tor's outer transport, mirroring Psiphon's row and in the same position
-            // relative to its switch: which WARP tunnel carries Tor. Writes Tor's own
-            // key, so pinning WoW for Psiphon leaves Tor on Auto.
-            torChainOuterRow = navRow(Strings.t("Outer transport"), torChainOuterMode().label) {
-                chooseTorChainOuterMode { torChainOuterRow?.setValue(torChainOuterMode().label) }
-            }
-            body.addView(torChainOuterRow, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(8) })
-            // Same control as Psiphon's "Preferred country", same wording, same
-            // preference-not-a-pin semantics — deliberately, because to the user it is
-            // the same question. Underneath it is tor's ExitNodes with StrictNodes 0.
-            torRegionRowRef = navRow(Strings.t("Preferred country"), torRegionLabel()) {
-                chooseTorRegion { torRegionRowRef?.setValue(torRegionLabel()) }
-            }
-            body.addView(torRegionRowRef, LinearLayout.LayoutParams(
+            body.addView(psiphonUpstreamRow, LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT,
             ).apply { topMargin = dp(8) })
@@ -3691,214 +3602,8 @@ class MainActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
         ).apply { topMargin = dp(26) })
-        // Only after BOTH sections' rows are constructed and their refs assigned.
-        //
-        // This call used to sit right after the Psiphon rows, where torChainRowRef
-        // and torRegionRowRef were still null — so the Tor rows were built and
-        // never had their availability applied, and both stayed fully live on a
-        // page where MASQUE or Psiphon was the selected transport.
-        //
-        // It also cannot sit at the top level any more: expandableSection's body
-        // runs while the section is built, so refs are assigned there — but the
-        // sections below (SHARD, APPEARANCE, BACKUP, ABOUT) have not been built
-        // yet at this point in the function. Nothing in them is read by
-        // refreshPsiphonRows, but moving the call past the last section keeps the
-        // invariant the comment describes literally true: every row the call
-        // touches exists by the time it runs.
-        //
-        // ↓ moved to after ABOUT, see below.
 
-        // SHARD has exactly one setting, and it is not really a setting: the node
-        // list. Everything else about this transport is automatic by design — the
-        // user asked for a button that connects, not a config screen — so the only
-        // thing worth surfacing is whether the list is current and a way to
-        // refresh it by hand when someone is standing in front of a fresh block.
-        //
-        // No "Over WARP" row here, unlike Psiphon and Tor. It was considered and
-        // rejected: SHARD's nodes are reached over TLS on 443 through Cloudflare,
-        // which is what the chain exists to achieve for Psiphon, and wrapping
-        // fragmented TLS inside a second tunnel both doubles the latency and
-        // destroys the fragmentation's effect — the DPI sees the outer tunnel.
-        content.addView(expandableSection(Strings.t("SHARD"), id = "SHARD") { body ->
-            shardPoolRow = navRow(Strings.t("Node list"), shardPoolSummary()) {
-                // force = true: the whole point of tapping this is to bypass the
-                // six-hour interval the background job honours.
-                shardPoolRow?.setValue(Strings.t("Updating…"))
-                // The policy file rides the same tap. It is what decides how many paths
-                // each node has, so refreshing the node list without it would leave the
-                // count in the summary computed from stale edges.
-                RemotePolicy.refreshIfDue(this@MainActivity, force = true)
-                // The Smart Split profiles ride the same tap: the mirror is part of
-                // what makes SHARD connect, and refreshing the node list without it
-                // would leave a stale fragment ladder for the next Smart Split
-                // connect.
-                SmartSplitSub.refreshIfDue(this@MainActivity, force = true)
-                ShardSubscription.refreshIfDue(this@MainActivity, force = true) { count ->
-                    runOnUiThread {
-                        shardPoolRow?.setValue(shardPoolSummary())
-                        toastShort(
-                            if (count > 0) Strings.tf("%s nodes available", count) else Strings.t("Could not update the list")
-                        )
-                    }
-                }
-            }
-            body.addView(shardPoolRow, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(10) })
-
-            // Custom Cloudflare IP row: user can enter their own Cloudflare IP and apply it
-            // to all SHARD configs. When set, this IP replaces the node address in the
-            // outbound config, so SHARD connects through the user's chosen edge.
-            shardCustomIpRow = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(16), dp(12), dp(16), dp(12))
-                background = Sculpt.sculptedBackground(
-                    resources.displayMetrics.density,
-                    Sculpt.recess(SURFACE, 0.16f),
-                    14,
-                    Sculpt.withAlpha(DIVIDER, 0.15f),
-                )
-            }
-            val customIpRow = shardCustomIpRow!!
-            val customIpTitle = TextView(this).apply {
-                text = Strings.t("Enter Your Cloudflare IP")
-                textSize = 13.5f
-                typeface = Typefaces.medium(this@MainActivity)
-                if (AppLanguage.current() != "en") {
-                    setLineSpacing(0f, Typefaces.lineHeightMult())
-                }
-                setTextColor(INK)
-            }
-            customIpRow.addView(customIpTitle)
-
-            val customIpSubtitle = TextView(this).apply {
-                text = Strings.t("This IP will replace all node addresses in SHARD configs")
-                textSize = 10.5f
-                setTextColor(MUTED)
-                setPadding(0, dp(2), 0, dp(8))
-            }
-            customIpRow.addView(customIpSubtitle)
-
-            val inputRow = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            val customIpInput = EditText(this).apply {
-                hint = "e.g. 104.16.0.1"
-                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                    rightMargin = dp(8)
-                }
-                // Load current value if set
-                val prefs = profiled()
-                val current = prefs.getString("shard_custom_cf_ip", "")?.trim().orEmpty()
-                if (current.isNotEmpty()) setText(current)
-                setBackground(Sculpt.sculptedBackground(
-                    resources.displayMetrics.density,
-                    Sculpt.recess(SURFACE, 0.16f),
-                    8,
-                    Sculpt.withAlpha(DIVIDER, 0.15f),
-                ))
-                setPadding(dp(12), dp(10), dp(12), dp(10))
-                setTextColor(INK)
-                setHintTextColor(MUTED)
-                setSingleLine(true)
-            }
-            inputRow.addView(customIpInput)
-
-            val applyButton = TextView(this).apply {
-                text = Strings.t("Apply")
-                textSize = 12f
-                typeface = Typefaces.medium(this@MainActivity)
-                if (AppLanguage.current() != "en") {
-                    setLineSpacing(0f, Typefaces.lineHeightMult())
-                }
-                gravity = Gravity.CENTER
-                setTextColor(palette.mint)
-                setPadding(dp(16), dp(10), dp(16), dp(10))
-                setBackground(Sculpt.sculptedBackground(
-                    resources.displayMetrics.density,
-                    Sculpt.withAlpha(palette.mint, 0.12f),
-                    8,
-                    Sculpt.withAlpha(palette.mint, 0.3f),
-                ))
-                isClickable = true
-                isFocusable = true
-                setOnClickListener {
-                    val ip = customIpInput.text.toString().trim()
-                    val prefs = profiled().edit()
-                    if (ip.isEmpty()) {
-                        prefs.remove("shard_custom_cf_ip")
-                    } else {
-                        // Basic validation: must be an IP address format
-                        if (ip.matches(Regex("^\\d{1,3}(\\.\\d{1,3}){3}$"))) {
-                            val octets = ip.split(".").map { it.toIntOrNull() ?: -1 }
-                            if (octets.all { it in 0..255 }) {
-                                prefs.putString("shard_custom_cf_ip", ip)
-                                toastShort(Strings.tf("Custom Cloudflare IP applied: %s", ip))
-                            } else {
-                                toastShort(Strings.t("Invalid IP address"))
-                                return@setOnClickListener
-                            }
-                        } else {
-                            toastShort(Strings.t("Invalid IP format (use IPv4)"))
-                            return@setOnClickListener
-                        }
-                    }
-                    prefs.apply()
-                    if (ip.isEmpty()) toastShort(Strings.t("Custom IP cleared"))
-                }
-            }
-            inputRow.addView(applyButton)
-            customIpRow.addView(inputRow)
-            body.addView(customIpRow, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(10) })
-
-            // The home-screen card's mirror, for the same reason the Psiphon chain has
-            // one: someone looking for a feature they saw on the main screen looks in
-            // settings, and a control that exists in only one of the two places reads as
-            // a bug. Both write the same key through [setSmartSplitEnabled].
-            // Built as an OrbitToggleRow directly, not through createToggleRow(): that
-            // helper returns LinearLayout, and this row's subtitle has to be rewritten
-            // from outside the builder — the measurement it reports changes on connect
-            // and when the user clears it.
-            smartSplitRow = OrbitToggleRow(
-                this,
-                palette,
-                Strings.t("Smart Split"),
-                SmartSplit.summary(this),
-                SmartSplit.enabled(this),
-            ) { on ->
-                setSmartSplitEnabled(on)
-                smartSplitRow?.setSubtitle(SmartSplit.summary(this))
-                renderChainCard()
-            }
-            body.addView(smartSplitRow, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(10) })
-
-            // The escape hatch for a wrong measurement, and the only reason the user
-            // ever needs to know a measurement happened at all. A carrier that changes
-            // its DPI, or a cached "not effective here" from a bad minute on the
-            // network, would otherwise be sticky until the app's data is cleared.
-            shardReMeasureRow = navRow(Strings.t("Re-measure network"), "") {
-                SmartSplit.forgetMeasurements(this)
-                smartSplitRow?.setSubtitle(SmartSplit.summary(this))
-                renderChainCard()
-                toastShort(Strings.t("Will re-measure on the next connect"))
-            }
-            body.addView(shardReMeasureRow!!, LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-            ).apply { topMargin = dp(10) })
-        }, LinearLayout.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-        ).apply { topMargin = dp(26) })
+        // vahidng: Tor and SHARD sections removed with their transports.
 
         // APPEARANCE, like BACKUP below it, is about the app rather than about a
         // tunnel, so it sits out here and not under Tunnel Controls.
@@ -4347,13 +4052,7 @@ class MainActivity : Activity() {
             // that cannot share in SOCKS mode is Tor, and the one combination that
             // cannot share at all is a WARP transport in VPN mode — where the core
             // binds no listener because it is driving the TUN directly.
-            return if (selectedProtocol == Protocol.TOR && CoreConfig.proxyOnly(this)) {
-                Strings.t("Tor cannot run as a SOCKS proxy — set Tunnel type to VPN")
-            } else if (selectedProtocol == Protocol.SHARD) {
-                Strings.t("SHARD shares from VPN mode — set Tunnel type to VPN")
-            } else {
-                Strings.tf("Set Tunnel type to SOCKS proxy to share %s", selectedProtocol.label)
-            }
+            return Strings.tf("Set Tunnel type to SOCKS proxy to share %s", selectedProtocol.label)
         }
         if (!lanSharingEnabled()) {
             return Strings.t("Let other devices use this tunnel")
@@ -4364,11 +4063,7 @@ class MainActivity : Activity() {
         // answers for the Rust core and Psiphon and would print 1819 here — a port
         // nothing is listening on during a SHARD session, so anyone who typed it
         // into another device would get a refused connection and no explanation.
-        val socksPort = if (selectedProtocol == Protocol.SHARD) {
-            ShardManager.SOCKS_PORT
-        } else {
-            CoreConfig.sharedSocksPort(this)
-        }
+        val socksPort = CoreConfig.sharedSocksPort(this)
         return Strings.tf("SOCKS5 %s · HTTP %s · no password",
             "$host:$socksPort", "$host:${CoreConfig.HTTP_PROXY_PORT}")
     }
@@ -4390,13 +4085,6 @@ class MainActivity : Activity() {
      */
     private fun lanSharingCapable(): Boolean = when (selectedProtocol) {
         Protocol.PSIPHON -> true
-        Protocol.TOR -> !CoreConfig.proxyOnly(this)
-        // VPN mode only, and that is not a limitation — SHARD has no proxy mode at
-        // all (the service refuses it, for want of a byte counter in the path).
-        // xray binds its SOCKS and HTTP inbounds to 0.0.0.0 while tun2socks keeps
-        // dialling loopback, so the phone stays fully routed while a Windows machine
-        // uses the same tunnel.
-        Protocol.SHARD -> !CoreConfig.proxyOnly(this)
         else -> CoreConfig.proxyOnly(this)
     }
 
@@ -4529,6 +4217,71 @@ class MainActivity : Activity() {
             visibility = if (cdn) View.VISIBLE else View.GONE
             setAvailable(cdn)
         }
+    }
+
+
+    /** vahidng: manual upstream proxy for Psiphon (HTTP/SOCKS5, optional auth).
+     *  Stored app-only in profiled prefs; password shown masked, never logged.
+     *  Off/empty = Psiphon dials direct (or via WARP chain if armed). */
+    private fun editPsiphonUpstreamProxy() {
+        val p = preferences()
+        val enabled = CheckBox(this).apply {
+            text = "فعال (خاموش = اتصال مستقیم سایفون)"
+            isChecked = p.getBoolean(CoreConfig.PSIPHON_UPSTREAM_ENABLED, false)
+        }
+        val type = EditText(this).apply {
+            hint = "نوع: socks5 یا http"
+            setText(p.getString(CoreConfig.PSIPHON_UPSTREAM_TYPE, "socks5"))
+        }
+        val host = EditText(this).apply {
+            hint = "هاست (IP یا دامنه)"
+            setText(p.getString(CoreConfig.PSIPHON_UPSTREAM_HOST, ""))
+        }
+        val port = EditText(this).apply {
+            hint = "پورت"
+            inputType = InputType.TYPE_CLASS_NUMBER
+            val v = p.getInt(CoreConfig.PSIPHON_UPSTREAM_PORT, 0)
+            if (v > 0) setText(v.toString())
+        }
+        val user = EditText(this).apply {
+            hint = "نام کاربری (اختیاری)"
+            setText(p.getString(CoreConfig.PSIPHON_UPSTREAM_USER, ""))
+        }
+        val pass = EditText(this).apply {
+            hint = "رمز (اختیاری)"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setText(p.getString(CoreConfig.PSIPHON_UPSTREAM_PASS, ""))
+        }
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(8), dp(20), dp(8))
+            addView(enabled); addView(type); addView(host); addView(port); addView(user); addView(pass)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("پروکسی دستی سایفون")
+            .setMessage("سایفون از داخل این پروکسی وصل می‌شود. فقط داخل برنامه ذخیره می‌شود و در گزارش نمی‌آید. اگر «سایفون روی WARP» روشن باشد، همان زنجیره مقدم است.")
+            .setView(box)
+            .setNegativeButton("انصراف", null)
+            .setPositiveButton("ذخیره") { _, _ ->
+                val t = type.text.toString().trim().lowercase()
+                val h = host.text.toString().trim()
+                val po = port.text.toString().trim().toIntOrNull() ?: 0
+                if (enabled.isChecked && (t != "socks5" && t != "http" || h.isEmpty() || po !in 1..65535)) {
+                    toastShort("نوع socks5/http، هاست و پورت درست وارد کن")
+                    return@setPositiveButton
+                }
+                p.edit()
+                    .putBoolean(CoreConfig.PSIPHON_UPSTREAM_ENABLED, enabled.isChecked)
+                    .putString(CoreConfig.PSIPHON_UPSTREAM_TYPE, if (t == "http") "http" else "socks5")
+                    .putString(CoreConfig.PSIPHON_UPSTREAM_HOST, h)
+                    .putInt(CoreConfig.PSIPHON_UPSTREAM_PORT, po)
+                    .putString(CoreConfig.PSIPHON_UPSTREAM_USER, user.text.toString().trim())
+                    .putString(CoreConfig.PSIPHON_UPSTREAM_PASS, pass.text.toString())
+                    .apply()
+                psiphonUpstreamRow?.setValue(CoreConfig.psiphonUpstreamSummary(this))
+                toastShort("ذخیره شد — از اتصال بعدی سایفون اعمال می‌شود")
+            }
+            .show()
     }
 
     private fun editCdnEdgeIps() {
@@ -5284,7 +5037,7 @@ class MainActivity : Activity() {
                     // Names the transports that cannot do it, since that is the only
                     // way the choice can fail and the user should learn it here
                     // rather than from a failed connect.
-                    Strings.t("Only apps you point at the port · not Tor or SHARD")
+                    Strings.t("Only apps you point at the port")
                 }
             },
         ) { chosen ->
@@ -5294,14 +5047,6 @@ class MainActivity : Activity() {
             // to TorSocksFront, which speaks udpgw and refuses UDP ASSOCIATE, so an
             // app pointed at it would break on its first UDP flow. Say so at the
             // moment of the choice instead of letting the connect fail later.
-            if (chosen == CoreConfig.TUNNEL_MODE_PROXY && selectedProtocol == Protocol.TOR) {
-                toastShort(Strings.t("Tor cannot run as a SOCKS proxy — pick another transport"))
-            } else if (chosen == CoreConfig.TUNNEL_MODE_PROXY && selectedProtocol == Protocol.SHARD) {
-                // SHARD's refusal has a different cause — no byte counter in a proxy
-                // data path — but the same remedy, and it also has a better answer:
-                // Share over LAN already works in VPN mode.
-                toastShort(Strings.t("SHARD runs as a VPN — use Share over LAN instead"))
-            }
             // The port row is the thing that visibly reacts to this choice, so it is
             // repainted and re-enabled in the same gesture, and the LAN row with it:
             // what can be shared depends on the tunnel type now.
@@ -6045,55 +5790,6 @@ class MainActivity : Activity() {
             setAvailable(lanSharingCapable())
         }
 
-        // Tor's own switch, same rules, plus the mode condition: obfs4 and Snowflake
-        // cannot be chained, so with either pinned the switch reads off and greyed
-        // instead of promising something the service will refuse.
-        val torSelected = selectedProtocol == Protocol.TOR
-        val torChainable = TorManager.isChainable(this, torMode())
-        torChainRowRef?.apply {
-            // Stored arm again — the truthful view of what the NEXT connect
-            // will do. Availability stays the combination (non-chainable mode
-            // = greyed with its reason, transport not Tor = unavailable).
-            setChecked(chainArmed(Protocol.TOR))
-            setAvailable(torSelected && torChainable && modeControlsEnabled)
-        }
-        // Tor's outer transport: user request is "whenever Tor is selected" on all
-        // three TUN engines. Unlike the previous rule it must not wait for the
-        // chain switch to be armed — the chain switch still has the obfs4/
-        // Snowflake gate, but the outer transport is what would carry Tor when
-        // chaining is attempted, so the row is live the moment Tor is selected.
-        // No gate on TUN engine.
-        torChainOuterRow?.apply {
-            setValue(torChainOuterMode().label)
-            setAvailable(torSelected && modeControlsEnabled)
-        }
-        // Tor's exit-country picker, greyed off the TOR transport for the same
-        // reason Psiphon's is: it configures a transport that is not selected, and
-        // a live-looking row that changes nothing about the next connect is a lie.
-        //
-        // NOT gated on the chain switch, unlike Psiphon's country row. There the
-        // country only reaches Psiphon through the chained config; here ExitNodes
-        // is written to torrc on every Tor session, chained or not — so the only
-        // conditions are "Tor is selected" and "not locked mid-session".
-        torRegionRowRef?.setAvailable(torSelected && modeControlsEnabled)
-        // The manual bridge box, gated exactly like the mode row that consumes it.
-        //
-        // It was initially left live on every transport so a bridge could be pasted
-        // before selecting Tor. Field report: on a MASQUE page the row was the only
-        // one in the section that looked fully interactive, which reads as "this
-        // setting applies now" when it does not. Same rule as the rest of the
-        // section: only on TOR, only while not locked mid-session. The stored lines
-        // are untouched by the greying, so switching back to Tor shows them again.
-        torBridgeRowRef?.apply {
-            setValue(TorManualBridges.summary(this@MainActivity))
-            setAvailable(torSelected && modeControlsEnabled)
-        }
-        // Tor's OWN "Connection mode" row (Direct/Meek/obfs4/Snowflake). It was the
-        // last row in either section with no availability rule at all, so on a page
-        // where MASQUE was selected it stayed fully live and opened a sheet that
-        // configured a transport the next connect would not use. Same rule as every
-        // other Tor row: only on TOR, only while not locked mid-session.
-        torModeRowRef?.setAvailable(torSelected && modeControlsEnabled)
         // Chained onto this repaint rather than wired into all nine call sites
         // separately: every one of them (protocol change, connect, disconnect,
         // returning from a sheet) is also a moment the tunnel-type pair can go stale,
@@ -6111,32 +5807,7 @@ class MainActivity : Activity() {
      * hiding — matches Psiphon and Tor, and keeps the rows visible so the user
      * can read the pool count and the stored custom IP while they sit greyed.
      */
-    private fun refreshShardRows() {
-        val shardSelected = selectedProtocol == Protocol.SHARD
-        // modeControlsEnabled is only false for the brief window while a connect is
-        // in flight; the rest of the time it is true and gating on it alone would
-        // leave the rows live on a wrong transport.
-        val available = shardSelected && modeControlsEnabled
-        shardPoolRow?.apply {
-            setValue(shardPoolSummary())
-            setAvailable(available)
-        }
-        // The custom IP box is a raw LinearLayout, not an OrbitSettingsRow, so it
-        // has no setAvailable(). alpha + isClickable are the grey: it stops the
-        // row from answering a tap, and it is the same dim Psiphon's rows take on
-        // through setAvailable. isEnabled is left true on the container because
-        // the EditText inside reads it for its own visuals.
-        shardCustomIpRow?.apply {
-            alpha = if (available) 1.0f else 0.45f
-            isClickable = !available
-            isFocusable = !available
-        }
-        // Smart Split's card and the re-measure row both write to the same SHARD
-        // outbound, so they follow the section.
-        smartSplitRow?.setAvailable(available)
-        shardReMeasureRow?.setAvailable(available)
-    }
-
+    private fun refreshShardRows() { /* vahidng: SHARD removed */ }
 
     private fun openTrafficMonitorScreen() {
         trafficMonitorPage?.let(pageHost::removeView)
@@ -8021,6 +7692,11 @@ class MainActivity : Activity() {
     }
 
     private fun toggleTunnel() {
+        // vahidng: پروکسی‌لند is a section with its own Xray engine/activity.
+        if (selectedProtocol == Protocol.PROXYLAND) {
+            startActivity(Intent(this, com.vahid.proxyapp.ProxyLandActivity::class.java))
+            return
+        }
         // Cancelling mid-connect must work. Previously this only asked
         // TunnelStatus.isActive(), which is false while Psiphon is still
         // establishing (tun2socks has not started yet). The tap therefore fell
@@ -8076,6 +7752,8 @@ class MainActivity : Activity() {
         // verification baseline must not depend on that broadcast having been
         // delivered first, and the receiver is only registered while this screen
         // is started.
+        // vahidng: one VPN engine at a time — stop ProxyLand before main tunnel.
+        try { com.vahid.proxyapp.ProxyVpnService.stopService(this) } catch (_: Exception) {}
         trafficTx = 0
         trafficRx = 0
         // Reset with them, for the same reason: a baseline left over from the
@@ -9101,7 +8779,7 @@ class MainActivity : Activity() {
      * sides cannot drift.
      */
     private fun chainPrefKey(protocol: Protocol): String =
-        if (protocol == Protocol.TOR) TorManager.CHAIN_ARMED_PREF else CHAIN_ARMED
+        CHAIN_ARMED
 
     /**
      * Whether the chain applies to the current selection at all.
@@ -9114,7 +8792,6 @@ class MainActivity : Activity() {
      */
     private fun chainApplies(): Boolean = when (selectedProtocol) {
         Protocol.PSIPHON -> true
-        Protocol.TOR -> TorManager.isChainable(this, torMode())
         else -> false
     }
 
@@ -9143,7 +8820,7 @@ class MainActivity : Activity() {
     private fun renderChainCard() {
         val applies = chainApplies()
         val reason = when {
-            selectedProtocol == Protocol.TOR && !TorManager.isChainable(this, torMode()) ->
+            false ->
                 // Manual is refused for a reason that lives in the pasted lines,
                 // not in the mode, so the blocker names the line to fix. Saying
                 // "not available with Manual bridge" would send the user looking
@@ -9159,7 +8836,7 @@ class MainActivity : Activity() {
         }
         // Which transport is being wrapped, so the card cannot read
         // "PSIPHON OVER WARP" while the rail has Tor selected.
-        chainCard.setInner(if (selectedProtocol == Protocol.TOR) Strings.t("Tor") else Strings.t("Psiphon"))
+        chainCard.setInner(Strings.t("Psiphon"))
         // Two separate facts, and collapsing them was a bug: "locked" is not the
         // same as "does not apply". Connected on Psiphon is locked but fully
         // applicable — the chain is carrying the session — so the card must keep
@@ -9172,11 +8849,7 @@ class MainActivity : Activity() {
         // Reads whichever pin belongs to the selected inner tunnel — the two keys are
         // independent, so showing Psiphon's while Tor is selected would misreport
         // what the next connect will actually do.
-        val activeOuter = if (selectedProtocol == Protocol.TOR) {
-            torChainOuterMode()
-        } else {
-            chainOuterMode()
-        }
+        val activeOuter = chainOuterMode()
         chainCard.setOuterSummary(
             if (activeOuter == ChainOuterMode.AUTO) {
                 Strings.t("auto transport")
@@ -9190,7 +8863,7 @@ class MainActivity : Activity() {
         // sees. GONE and not merely disabled: a permanently-N/A card in the
         // SHARD or MASQUE case would be dead furniture on the app's most-used
         // screen.
-        val shardSelected = selectedProtocol == Protocol.SHARD
+        val shardSelected = false
         val masqueSelected = selectedProtocol == Protocol.MASQUE
         // Frozen while the Auto Scan is walking the ladder. The swap is one card
         // disappearing and another taking its place, and the ladder changes the
@@ -9245,7 +8918,7 @@ class MainActivity : Activity() {
      * the switch tells the truth before any toggle exists.
      */
     private fun chainDefault(protocol: Protocol): Boolean =
-        if (protocol == Protocol.TOR) TorManager.CHAIN_ARMED_DEFAULT else CHAIN_ARMED_DEFAULT
+        CHAIN_ARMED_DEFAULT
 
     /**
      * Persist whether the next connect chains the selected transport inside WARP.
@@ -9258,7 +8931,7 @@ class MainActivity : Activity() {
      */
     private fun setChainArmed(armed: Boolean, protocol: Protocol = selectedProtocol) {
         preferences().edit().putBoolean(chainPrefKey(protocol), armed).apply()
-        val inner = if (protocol == Protocol.TOR) "Tor" else "Psiphon"
+        val inner = "Psiphon"
         if (armed) {
             ConnectionLog.record("$inner-over-WARP armed: outer WireGuard by default, $inner inside it")
         } else {
@@ -9277,7 +8950,7 @@ class MainActivity : Activity() {
      *    the routing table is fixed when the config is written.
      */
     private fun renderSmartSplitCard() {
-        val applies = selectedProtocol == Protocol.SHARD
+        val applies = false
         val reason = when {
             !applies -> Strings.t("only for the SHARD transport")
             !modeControlsEnabled -> Strings.t("disconnect to change")
@@ -9882,7 +9555,6 @@ class MainActivity : Activity() {
         MASQUE("MASQUE", "masque", "HTTP/3 or HTTP/2 tunnel", true),
         WARP_IN_WARP("WARP-on-WARP", "gool", "Double-layer tunnel", true),
         PSIPHON("Psiphon", "psiphon", "Anti-censorship tunnel", true),
-        TOR("Tor", "tor", "Onion routing; slowest but hardest to block", true),
 
         /**
          * Firefox-account VPN reached through an HTTP/2 CONNECT edge.
@@ -9895,14 +9567,10 @@ class MainActivity : Activity() {
          */
         FOXY("Foxy", "foxy", "Firefox-account VPN via Fastly HTTP/2", true),
 
-        /**
-         * Public proxy nodes, picked automatically.
-         *
-         * Its core name is not a core transport at all: the Rust core is never
-         * started for SHARD. The service branches on it before touching
-         * NativeCore, the same way the Psiphon and Tor names do.
-         */
-        SHARD("SHARD", "shard", "Public nodes, auto-selected; no setup", true);
+        /** پروکسی‌لند (ProxyLand v1.33) as a section inside vahidng: its own
+         *  Xray engine/activity; selecting it and tapping the dial opens it.
+         *  Only one VPN engine runs at a time (each start stops the other). */
+        PROXYLAND("پروکسی‌لند", "proxyland", "Xray configs & subscriptions", true);
 
         val label: String get() = Strings.t(enLabel)
         val description: String get() = Strings.t(enDescription)
@@ -10318,7 +9986,6 @@ class MainActivity : Activity() {
             Protocol.WIREGUARD,
             Protocol.MASQUE,
             Protocol.WARP_IN_WARP,
-            Protocol.SHARD,
         )
 
         /**

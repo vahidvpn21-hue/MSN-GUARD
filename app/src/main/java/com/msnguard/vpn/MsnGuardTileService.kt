@@ -289,7 +289,7 @@ class MsnGuardTileService : TileService() {
             MASQUE("MASQUE", "masque", "HTTP/3 or HTTP/2 tunnel"),
             WARP_IN_WARP("WARP-on-WARP", "gool", "Double-layer tunnel"),
             PSIPHON("Psiphon", "psiphon", "SOCKS5 proxy tunnel"),
-            TOR("Tor", "tor", "Onion routing");
+            FOXY("Foxy", "foxy", "Firefox-account VPN");
 
             val label: String get() = Strings.t(enLabel)
             val description: String get() = Strings.t(enDescription)

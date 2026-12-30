@@ -1129,6 +1129,41 @@ object CoreConfig {
      *    stays on loopback where only tun2socks can reach it.
      */
     const val LAN_SHARING_PREF = "psiphon_lan_sharing"
+    // vahidng: manual upstream proxy for Psiphon only (app-only storage).
+    const val PSIPHON_UPSTREAM_ENABLED = "psiphon_upstream_enabled"
+    const val PSIPHON_UPSTREAM_TYPE = "psiphon_upstream_type"
+    const val PSIPHON_UPSTREAM_HOST = "psiphon_upstream_host"
+    const val PSIPHON_UPSTREAM_PORT = "psiphon_upstream_port"
+    const val PSIPHON_UPSTREAM_USER = "psiphon_upstream_user"
+    const val PSIPHON_UPSTREAM_PASS = "psiphon_upstream_pass"
+
+    /** Masked summary for UI/logs: never includes user/password. */
+    fun psiphonUpstreamSummary(context: Context): String {
+        val p = context.profiled()
+        if (!p.getBoolean(PSIPHON_UPSTREAM_ENABLED, false)) return "خاموش — مستقیم"
+        val host = p.getString(PSIPHON_UPSTREAM_HOST, "").orEmpty()
+        val port = p.getInt(PSIPHON_UPSTREAM_PORT, 0)
+        val type = p.getString(PSIPHON_UPSTREAM_TYPE, "socks5").orEmpty()
+        if (host.isBlank() || port !in 1..65535) return "ناقص"
+        val auth = if (p.getString(PSIPHON_UPSTREAM_USER, "").isNullOrBlank()) "" else " · با رمز •••"
+        return "$type://$host:$port$auth"
+    }
+
+    /** UpstreamProxyURL for Psiphon config, or null when off/invalid (= direct). */
+    fun psiphonUpstreamProxyUrl(context: Context): String? {
+        val p = context.profiled()
+        if (!p.getBoolean(PSIPHON_UPSTREAM_ENABLED, false)) return null
+        val host = p.getString(PSIPHON_UPSTREAM_HOST, "").orEmpty().trim()
+        val port = p.getInt(PSIPHON_UPSTREAM_PORT, 0)
+        if (host.isBlank() || port !in 1..65535) return null
+        val type = if (p.getString(PSIPHON_UPSTREAM_TYPE, "socks5") == "http") "http" else "socks5"
+        val user = p.getString(PSIPHON_UPSTREAM_USER, "").orEmpty()
+        val pass = p.getString(PSIPHON_UPSTREAM_PASS, "").orEmpty()
+        fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")
+        val auth = if (user.isBlank()) "" else enc(user) + (if (pass.isEmpty()) "" else ":" + enc(pass)) + "@"
+        val h = if (host.contains(":") && !host.startsWith("[")) "[$host]" else host
+        return "$type://$auth$h:$port"
+    }
 
     /**
      * HTTP proxy port for LAN sharing, alongside SOCKS on [SOCKS_PORT].

@@ -1,5 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <!--
       FOREGROUND_SERVICE_SPECIAL_USE, not ..._DATA_SYNC. A dataSync foreground
@@ -50,9 +52,9 @@
 
     <application
         android:allowBackup="false"
-        android:icon="@mipmap/ic_launcher"
-        android:label="MSN-GUARD"
-        android:roundIcon="@mipmap/ic_launcher"
+        android:icon="@mipmap/vahidng_icon"
+        android:label="vahidng"
+        android:roundIcon="@mipmap/vahidng_icon"
         android:theme="@style/Theme.MsnGuard">
         <activity
             android:name=".MainActivity"
@@ -141,5 +143,24 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/update_file_paths" />
        </provider>
+        <!-- vahidng: پروکسی‌لند section -->
+        <activity
+            android:name="com.vahid.proxyapp.ProxyLandActivity"
+            android:exported="false"
+            android:label="پروکسی‌لند"
+            android:screenOrientation="portrait"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:theme="@style/ProxyLandTheme" />
+        <service
+            android:name="com.vahid.proxyapp.ProxyVpnService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="VPN/proxy through user-selected config" />
+        </service>
    </application>
 </manifest>

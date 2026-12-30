@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="ProxyLandTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0A1830</item>
+        <item name="android:statusBarColor">#0A1830</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:navigationBarColor">#0A1830</item>
+        <item name="android:fontFamily">@font/vazirmatn_bold</item>
+        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:textColorPrimary">#FFFFFF</item>
+        <item name="android:textColorSecondary">#B9CBEA</item>
+        <item name="android:textColorHint">#B9CBEA</item>
+        <item name="android:colorAccent">#4FC3FF</item>
+    </style>
+    <!-- v1.26: glass + bold for every dialog -->
+    <style name="GlassDialog" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:windowBackground">@drawable/proxyland_glass_dialog</item>
+        <item name="android:fontFamily">@font/vazirmatn_bold</item>
+        <item name="android:textColor">#FFFFFF</item>
+        <item name="android:textColorPrimary">#FFFFFF</item>
+        <item name="android:textColorSecondary">#B9CBEA</item>
+        <item name="android:textColorHint">#B9CBEA</item>
+        <item name="android:colorAccent">#4FC3FF</item>
+        <item name="android:windowNoTitle">false</item>
+    </style>
+</resources>

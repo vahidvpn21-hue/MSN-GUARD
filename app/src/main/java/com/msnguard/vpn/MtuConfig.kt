@@ -62,9 +62,7 @@ object MtuConfig {
         WIREGUARD(KEY_WIREGUARD, DEFAULT_WIREGUARD, "WireGuard"),
         WOW(KEY_WOW, DEFAULT_WOW, "WOW"),
         PSIPHON(KEY_PSIPHON, DEFAULT_PSIPHON, "Psiphon"),
-        TOR(KEY_TOR, DEFAULT_TOR, "Tor"),
         FOXY(KEY_FOXY, DEFAULT_FOXY, "Foxy"),
-        SHARD(KEY_SHARD, DEFAULT_SHARD, "SHARD"),
     }
 
     /** True if [v] is inside the TUN-legal range. */
