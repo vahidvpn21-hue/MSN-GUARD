@@ -775,7 +775,7 @@ public class ProxyVpnService extends VpnService {
                     "proxyland", "پروکسی‌لند",
                     NotificationManager.IMPORTANCE_LOW));
         }
-        Intent open = new Intent(this, MainActivity.class);
+        Intent open = new Intent(this, ProxyLandActivity.class);
         PendingIntent pi = PendingIntent.getActivity(this, 0, open,
                 PendingIntent.FLAG_UPDATE_CURRENT
                         | PendingIntent.FLAG_IMMUTABLE);
