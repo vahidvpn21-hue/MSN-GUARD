@@ -197,3 +197,18 @@ targetAbis.forEach { abi ->
     }
     tasks.named("preBuild").configure { dependsOn(taskName) }
 }
+
+// vahidng CI diagnostics: surface the failure cause as a GitHub
+// annotation so it is visible without log access.
+gradle.buildFinished {
+    val f = failure
+    if (f != null) {
+        var e: Throwable? = f
+        val parts = mutableListOf<String>()
+        while (e != null && parts.size < 6) {
+            parts.add((e.message ?: e.javaClass.simpleName).replace("\n", " | "))
+            e = e.cause
+        }
+        println("::error title=vahidng-build::" + parts.joinToString(" <- ").take(1500))
+    }
+}

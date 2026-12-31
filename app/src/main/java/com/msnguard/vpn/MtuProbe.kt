@@ -83,8 +83,7 @@ object MtuProbe {
         MtuConfig.Method.WIREGUARD to 60,
         MtuConfig.Method.WOW to 280,
         MtuConfig.Method.PSIPHON to 40,
-        MtuConfig.Method.TOR to 100,
-        MtuConfig.Method.SHARD to 70,
+        MtuConfig.Method.FOXY to 100,
     )
 
     /**
