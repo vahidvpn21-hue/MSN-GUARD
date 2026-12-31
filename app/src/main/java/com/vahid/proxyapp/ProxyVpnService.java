@@ -45,10 +45,6 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
-import go.Seq;
-import libv2ray.CoreCallbackHandler;
-import libv2ray.CoreController;
-import libv2ray.Libv2ray;
 
 /**
  * پروکسی‌لند v1.5 engine: Xray ONLY (sing-box removed; both cores
@@ -254,7 +250,7 @@ public class ProxyVpnService extends VpnService {
     private ExecutorService pool; // TCP flows only (v1.21)
     private ExecutorService udpPool;
     private ExecutorService dnsPool;
-    private static CoreController xrayController;
+    private static Process xrayProcess;
     private static boolean xrayEnvInit;
     private Set<String> srvIps = Collections.emptySet();
     private int srvPort, socksPort;
@@ -443,16 +439,118 @@ public class ProxyVpnService extends VpnService {
         t.start();
     }
 
-    /** Init the Xray core env once (also used by per-server tests). */
+    /** vahidng: Xray runs as the bundled libxray.so process (the same
+     *  binary this app already ships), because the gomobile Xray AAR's
+     *  libgojni.so/go.Seq cannot coexist with Psiphon's. */
     static synchronized void ensureXrayEnv(Context ctx) {
-        Seq.setContext(ctx.getApplicationContext());
-        if (!xrayEnvInit) {
-            java.io.File dir = new java.io.File(
-                    ctx.getFilesDir(), "xray");
-            //noinspection ResultOfMethodCallIgnored
-            dir.mkdirs();
-            Libv2ray.initCoreEnv(dir.getAbsolutePath(), "");
-            xrayEnvInit = true;
+        java.io.File dir = new java.io.File(ctx.getFilesDir(), "xray");
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
+        xrayEnvInit = true;
+    }
+
+    private static Process launchXray(Context ctx, String json,
+            String name) throws Exception {
+        java.io.File dir = new java.io.File(ctx.getFilesDir(), "xray");
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
+        java.io.File cfg = new java.io.File(dir, name);
+        try (java.io.FileOutputStream out =
+                new java.io.FileOutputStream(cfg)) {
+            out.write(json.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        java.io.File bin = new java.io.File(
+                ctx.getApplicationInfo().nativeLibraryDir, "libxray.so");
+        if (!bin.exists()) throw new Exception("هسته Xray پیدا نشد");
+        ProcessBuilder pb = new ProcessBuilder(
+                bin.getAbsolutePath(), "run", "-c", cfg.getAbsolutePath());
+        pb.directory(dir);
+        pb.redirectErrorStream(true);
+        pb.environment().put("HOME", ctx.getFilesDir().getAbsolutePath());
+        pb.environment().put("XRAY_LOCATION_ASSET", dir.getAbsolutePath());
+        Process proc = pb.start();
+        Thread drain = new Thread(() -> {
+            try (java.io.BufferedReader r = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(proc.getInputStream()))) {
+                String line;
+                while ((line = r.readLine()) != null) {
+                    String s = sanitizeLog(line);
+                    if (!s.isEmpty()) {
+                        String cur = xrayLog;
+                        xrayLog = cur.isEmpty() ? s : cur + " | " + s;
+                        if (xrayLog.length() > 400)
+                            xrayLog = xrayLog.substring(xrayLog.length() - 400);
+                    }
+                }
+            } catch (Throwable ignored) { }
+        }, "proxyland-xray-log");
+        drain.setDaemon(true);
+        drain.start();
+        return proc;
+    }
+
+    private static final java.util.concurrent.Semaphore PING_SEM =
+            new java.util.concurrent.Semaphore(4);
+
+    /** Real-delay test: run this config in its own libxray process
+     *  with a private SOCKS inbound, then time a real HTTPS request
+     *  through it. Returns ms or -1. */
+    static long measureDelay(Context ctx, String testJson) {
+        Process proc = null;
+        boolean acquired = false;
+        try {
+            PING_SEM.acquire();
+            acquired = true;
+            int port;
+            try (java.net.ServerSocket ss = new java.net.ServerSocket(0)) {
+                port = ss.getLocalPort();
+            }
+            org.json.JSONObject root = new org.json.JSONObject(testJson);
+            org.json.JSONArray inbounds = new org.json.JSONArray();
+            org.json.JSONObject socks = new org.json.JSONObject();
+            socks.put("tag", "ping-socks");
+            socks.put("listen", "127.0.0.1");
+            socks.put("port", port);
+            socks.put("protocol", "socks");
+            socks.put("settings", new org.json.JSONObject()
+                    .put("auth", "noauth").put("udp", false));
+            inbounds.put(socks);
+            root.put("inbounds", inbounds);
+            proc = launchXray(ctx, root.toString(), "ping-" + port + ".json");
+            long deadline = System.currentTimeMillis() + 6000;
+            boolean up = false;
+            while (System.currentTimeMillis() < deadline && proc.isAlive()) {
+                try (Socket s = new Socket()) {
+                    s.connect(new InetSocketAddress("127.0.0.1", port), 400);
+                    up = true;
+                    break;
+                } catch (Throwable e) { Thread.sleep(100); }
+            }
+            if (!up) return -1;
+            java.net.Proxy proxy = new java.net.Proxy(
+                    java.net.Proxy.Type.SOCKS,
+                    new InetSocketAddress("127.0.0.1", port));
+            long t0 = System.nanoTime();
+            java.net.HttpURLConnection c = (java.net.HttpURLConnection)
+                    new java.net.URL("https://api.ip.sb/geoip")
+                            .openConnection(proxy);
+            c.setConnectTimeout(8000);
+            c.setReadTimeout(8000);
+            c.setRequestProperty("User-Agent", "vahidng");
+            int code = c.getResponseCode();
+            try (InputStream in = c.getInputStream()) {
+                byte[] buf = new byte[4096];
+                while (in.read(buf) > 0) { }
+            }
+            long ms = (System.nanoTime() - t0) / 1000000L;
+            return code >= 200 && code < 400 && ms > 0 ? ms : -1;
+        } catch (Throwable e) {
+            return -1;
+        } finally {
+            if (proc != null) {
+                try { proc.destroy(); } catch (Throwable ignored) { }
+            }
+            if (acquired) PING_SEM.release();
         }
     }
 
@@ -475,27 +573,10 @@ public class ProxyVpnService extends VpnService {
         }
         ensureXrayEnv(getApplicationContext());
         stopXray();
-        xrayController = Libv2ray.newCoreController(
-                new CoreCallbackHandler() {
-                    @Override public long startup() { return 0; }
-                    @Override public long shutdown() { return 0; }
-                    @Override public long onEmitStatus(long code,
-                            String message) {
-                        String line = sanitizeLog(message);
-                        if (!line.isEmpty()) {
-                            String cur = xrayLog;
-                            xrayLog = cur.isEmpty() ? line
-                                    : (cur + " | " + line);
-                            if (xrayLog.length() > 400)
-                                xrayLog = xrayLog.substring(
-                                        xrayLog.length() - 400);
-                        }
-                        return 0;
-                    }
-                });
-        xrayController.startLoop(xrayJson, 0);
+        xrayProcess = launchXray(getApplicationContext(), xrayJson,
+                "proxyland.json");
         socksPort = XrayConfig.SOCKS_PORT;
-        if (!xrayController.getIsRunning() || !waitSocks()) {
+        if (!xrayProcess.isAlive() || !waitSocks()) {
             stopXray();
             throw new Exception("هسته Xray شروع نشد");
         }
@@ -541,9 +622,9 @@ public class ProxyVpnService extends VpnService {
     }
 
     private synchronized void stopXray() {
-        if (xrayController != null) {
-            try { xrayController.stopLoop(); } catch (Throwable ignored) {}
-            xrayController = null;
+        if (xrayProcess != null) {
+            try { xrayProcess.destroy(); } catch (Throwable ignored) {}
+            xrayProcess = null;
         }
     }
 

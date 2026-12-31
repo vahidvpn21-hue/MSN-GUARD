@@ -43,7 +43,6 @@ import java.net.HttpURLConnection;
 import java.net.InetAddress;
 import java.util.Map;
 
-import libv2ray.Libv2ray;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -2132,8 +2131,7 @@ public class ProxyLandActivity extends Activity {
                 ProxyVpnService.ensureXrayEnv(this);
                 xrayEnvReady = true;
             }
-            long ms = Libv2ray.measureOutboundDelay(json,
-                    "https://api.ip.sb/geoip");
+            long ms = ProxyVpnService.measureDelay(this, json);
             if (ms <= 0) {
                 lastServerPingError = "پاسخ واقعی نیامد";
                 return -2;
